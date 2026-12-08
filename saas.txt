@@ -1,0 +1,31 @@
+SaaS Monetization — Remote Access Control, Feature Entitlements and Late Payment Policy
+
+1. All operational data shall continue to upload to the backend whenever synchronization is available, subject to security, integrity, and applicable data-retention rules.
+
+2. Subscription entitlement shall control access to paid application features and services. Uploading and safely preserving existing customer data shall be separated from permission to access premium features.
+
+3. When a subscription becomes overdue, the system shall apply configurable payment reminders, grace periods, and restricted-access policies.
+
+4. After the grace period, the backend may restrict selected premium features, reports, analytics, automation, team capabilities, and other plan-dependent services.
+
+5. The backend shall retain customer data according to the applicable retention policy. Subscription restrictions shall not silently delete customer records or remove legally required access and export mechanisms.
+
+6. Late payment charges, where legally permitted, shall be configurable by the SUPER_ADMIN, transparent to the customer, recorded in payment history, and subject to defined limits and applicable terms.
+
+7. The Developer Dashboard shall support:
+   
+   - Tenant-specific feature enable/disable controls.
+   - Plan-level feature entitlements.
+   - Subscription suspension and reactivation.
+   - Configurable grace periods.
+   - Configurable late payment rules.
+   - Payment and invoice history.
+   - Entitlement change history.
+   - Emergency feature restrictions.
+   - Mandatory immutable audit logging.
+
+8. All entitlement decisions must be enforced by the backend. Flutter feature visibility is a user-interface convenience and must never be treated as the security boundary.
+
+9. Payment confirmation shall trigger entitlement recalculation and restoration of eligible services without requiring application reinstallation or loss of local data.
+
+10. Every restriction, penalty, and subscription change shall have an identifiable reason, effective date, and audit record.

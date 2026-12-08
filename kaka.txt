@@ -1,0 +1,210 @@
+SRS v5.1 UPDATE — OFFLINE-FIRST OPERATING POLICY, SUBSCRIPTION ENFORCEMENT AND MONTHLY DATA LIFECYCLE
+
+Update WAKALA SMART SRS v5.0 to v5.1 by incorporating the following mandatory architectural and business rules. Preserve all existing v5.0 requirements unless explicitly amended below. Do not remove existing security, accounting, audit, idempotency, or data-integrity requirements.
+
+1. Core Operating Principle
+
+WAKALA SMART shall operate as a fully offline-capable business application.
+
+The Flutter application and its local SQLite database are responsible for uninterrupted day-to-day business operations. The FastAPI/PostgreSQL backend is responsible for centralized security, authentication, authorization, subscription and entitlement enforcement, authoritative backup, synchronization, cross-device consistency, and recovery.
+
+Internet connectivity shall not be a prerequisite for ordinary operational activities after successful account authentication and local workspace initialization.
+
+The application shall follow this principle:
+
+Local-first operations → durable local storage → reliable background synchronization → backend verification and backup → safe local retention and cleanup.
+
+2. Authentication Boundary
+
+Authentication and account-management operations require an internet connection and authoritative backend verification.
+
+The following operations are online-only:
+
+- New account registration and signup.
+- Email/OTP verification.
+- First-time login and account activation.
+- Password reset and password recovery.
+- Password change where server-side verification is required.
+- Google OAuth2 and GitHub OAuth2 authentication.
+- TOTP enrollment, recovery, and security-sensitive authentication changes.
+- Account reactivation and identity verification.
+
+After a user has successfully authenticated and initialized the application on a device, the application shall securely preserve the minimum credentials/session information required to reopen that user's local workspace while offline.
+
+Offline workspace access is not equivalent to issuing a new server-authenticated session. The client shall enforce local device security, session expiry policy, and stored entitlement restrictions.
+
+Authentication secrets, passwords, OAuth refresh credentials, and other sensitive credentials must never be stored in plaintext in SQLite. Use platform-secure storage.
+
+Authentication and profile identity records shall be excluded from operational calendar-month cleanup.
+
+3. Offline Operational Capabilities
+
+After successful account initialization, all ordinary operational modules shall work without internet, including:
+
+- Transactions and transaction status updates.
+- Accounts, balances, and operational lines.
+- Cash and float management.
+- Capital adjustments, float injection, and float shifts.
+- Expenses and extra funds.
+- Debts and partial debt settlements.
+- LIPA transactions and fee calculations.
+- Commission records and reconciliation preparation.
+- SMS ingestion, parsing, and manual review.
+- Daily registers and closing preparation.
+- Approvals and locally recorded approval requests.
+- Dashboard calculations and financial summaries.
+- Search, filters, and local reports.
+
+All operational writes must first be committed to SQLite.
+
+Every local business mutation and its corresponding sync_outbox entry must be committed atomically in one SQLite transaction. No operational write may depend on a successful HTTP request.
+
+The local database must remain durable across app restarts, process termination, device restarts, and temporary backend outages.
+
+4. Canonical Synchronization and Backend Authority
+
+The application shall retain one canonical synchronization engine at:
+
+"lib/features/sync/"
+
+No operational feature may bypass this engine to perform direct network writes.
+
+The sync engine shall:
+
+- Trigger on connectivity changes, application foreground, scheduled retry, and manual user request.
+- Verify actual backend reachability using an authenticated health endpoint.
+- Push pending operations in chronological order using UUID idempotency keys.
+- Process each item independently.
+- Record ACK, REJECTED, or CONFLICT outcomes per item.
+- Retry transient failures using exponential backoff and jitter.
+- Never silently discard rejected or failed records.
+- Pull authoritative backend changes using a cursor.
+- Reconcile server-created records and updates with the local database.
+- Preserve pending local changes when a pull or push fails.
+
+The backend remains authoritative for final financial state, tenant permissions, subscription entitlements, and security-sensitive decisions.
+
+5. Subscription and Entitlement Enforcement
+
+Subscription enforcement shall be separated from data protection and backup.
+
+The backend shall issue a signed, time-limited entitlement state to the client. The entitlement shall contain the tenant identifier, plan, allowed features, subscription status, issue time, expiry time, and offline grace deadline.
+
+The existing v5.0 assumption of a configurable seven-day offline entitlement grace period shall be retained as the initial default, subject to owner confirmation.
+
+Subscription states shall include:
+
+- TRIALING
+- ACTIVE
+- GRACE
+- LOCKED
+- CANCELLED
+
+When a subscription expires or payment is overdue:
+
+1. The client shall enter GRACE according to the configured policy.
+2. The user shall receive clear in-app payment reminders.
+3. After the grace period expires, the client may enter RESTRICTED or READ_ONLY mode for new operational activities, according to server-issued entitlements.
+4. The application shall preserve all existing local records and pending outbox operations.
+5. Payment confirmation and entitlement renewal shall restore normal operation without requiring reinstallation or data deletion.
+
+Mandatory data-protection rule: Subscription expiry must never cause automatic deletion of operational records, authentication records, local archives, or pending synchronization items.
+
+Synchronization policy: Existing valid local records and pending outbox operations must remain eligible for secure backup and synchronization even when a subscription is overdue. Subscription enforcement must not destroy or permanently trap the user's business data. The backend may apply explicit authorization and entitlement rules to new operational mutations, but must provide a safe route for backup, account recovery, payment, and reactivation.
+
+The system must not use loss of access to personal business records as a payment-collection mechanism.
+
+6. Calendar-Month Reconciliation and Archival
+
+The system shall perform a monthly reconciliation process using the "Africa/Dar_es_Salaam" timezone.
+
+Each monthly period shall run from 00:00 on the first calendar day to the final calendar day of that month.
+
+The monthly close process shall:
+
+1. Identify all operational records belonging to the completed calendar month.
+2. Check that every applicable local outbox item has received a successful server ACK.
+3. Confirm that there are no unresolved synchronization conflicts or rejected records for the period.
+4. Confirm that applicable daily registers are closed.
+5. Confirm that debts and approval dependencies satisfy the cleanup rules.
+6. Send or verify the complete monthly dataset against the backend.
+7. Generate a monthly reconciliation manifest containing the tenant ID, period start/end, record counts by entity type, financial totals, and a cryptographic checksum or equivalent integrity verification.
+8. Persist the verified monthly archive on the backend.
+9. Return a signed or otherwise verifiable monthly archive receipt to the client.
+10. Persist the receipt and monthly summary locally.
+
+The backend shall preserve the monthly archive and its verification metadata for future reporting, audit, dispute resolution, and recovery.
+
+7. Safe Local Cleanup
+
+Local operational details may be removed only after the backend has confirmed successful archival and the client has persisted the corresponding archive receipt.
+
+Cleanup must never remove:
+
+- Unacknowledged outbox items.
+- Rejected items awaiting user correction.
+- Unresolved conflicts.
+- Open daily registers.
+- Unresolved debts.
+- Records referenced by pending approvals.
+- Records without a verified monthly archive receipt.
+- Authentication and account identity records.
+- Secure session/device credentials.
+- Current subscription and entitlement state.
+- Sync cursors and synchronization receipts.
+- Required audit references and local monthly summaries.
+
+Cleanup shall be transactional and recoverable. A failed cleanup operation must not leave the local database in a partially deleted or inconsistent state.
+
+The existing three-calendar-month rolling retention policy may remain the default unless the product owners approve a different retention period. Monthly archival and local cleanup are separate operations: successful synchronization of a month does not automatically mean that all its local data must be deleted immediately.
+
+8. Late Payment and Missed Synchronization
+
+If a user fails to pay before the subscription deadline:
+
+- Existing local records must remain preserved.
+- The system must not delete the month's records merely because the calendar month has ended.
+- The user must be able to restore normal service after payment confirmation.
+- Pending records must synchronize once the applicable authorization and entitlement conditions permit.
+- The backend must reconcile the missed period and issue the monthly archive receipt.
+- Cleanup may proceed only after successful verification and satisfaction of all retention rules.
+
+The system shall support delayed synchronization without losing the original transaction timestamps, UUIDs, audit context, or financial ordering.
+
+9. Required Data Model and API Review
+
+Review and extend the v5.0 schema where necessary to support:
+
+- Signed tenant entitlement snapshots and offline grace deadlines.
+- Subscription payment and renewal history.
+- Monthly synchronization/reconciliation manifests.
+- Monthly archive verification receipts.
+- Per-period synchronization status.
+- Per-entity synchronization counts and integrity checksums.
+- Local cleanup eligibility and cleanup audit records.
+- Device-bound offline workspace/session metadata.
+
+Review the sync API contract to support monthly reconciliation, archive verification, and safe cleanup acknowledgement without creating a second independent synchronization engine.
+
+All new endpoints must follow the existing "/api/v1" conventions and authenticated tenant isolation.
+
+10. Acceptance Criteria
+
+The implementation is acceptable only when tests demonstrate that:
+
+1. A previously authenticated user can reopen and use the local workspace without internet.
+2. Ordinary operational records can be created and updated offline.
+3. Every local business mutation has a durable outbox record.
+4. Restarting or killing the app does not lose pending operations.
+5. Reconnecting to the backend synchronizes records idempotently.
+6. Partial sync failures do not cause data loss.
+7. Subscription expiry does not delete local data.
+8. Payment renewal restores the correct entitlements.
+9. An overdue account can still preserve and safely back up its existing business data.
+10. Monthly cleanup cannot run without a verified archive receipt.
+11. Unresolved debts, open registers, pending approvals, and unacknowledged records are never deleted.
+12. Authentication credentials and identity data are excluded from operational cleanup.
+13. A delayed monthly sync can complete successfully after the user renews their subscription.
+14. Backend financial records and monthly archives remain recoverable for audit and reporting.
+
+Implementation priority: Data integrity and recoverability take precedence over subscription enforcement. Subscription controls may restrict future use of features, but must never cause silent loss of existing business records.
